@@ -43,14 +43,21 @@ function crown(side:number,x:number) {
   return .614-corners-notch(-.783)-notch(.802) + (side>0?0:.001)
 }
 
-function rail(side:number) {
+function rail(side:number, start:number, end:number) {
   const pos:number[]=[],uv:number[]=[], idx:number[]=[]
-  const stations=new Set<number>()
-  for(let i=0;i<=440;i++)stations.add(left+(right-left)*i/440)
-  for(const notch of [-.783,.802])for(const d of [-.055,-.031,.031,.055])stations.add(notch+d)
-  for(const c of fanCenters)for(const d of [-.46,0,.46])stations.add(c+d)
+  const stations=new Set<number>([start,start+.0025,end-.0025,end])
+  const include=(x:number)=>{if(x>start&&x<end)stations.add(x)}
+  for(let i=0;i<=360;i++)include(left+(right-left)*i/360)
+  for(const notch of [-.783,.802])for(const d of [-.055,-.031,.031,.055])include(notch+d)
+  // Resolve both transitions from the straight pocket floor into a circular
+  // intake. The tangent changes quickly at the very ends of the arches.
+  const halfArch=Math.sqrt(.524**2-.260**2)
+  for(const c of fanCenters)for(const d of [-halfArch,-.39,0,.39,halfArch])include(c+d)
   const xs=[...stations].sort((a,b)=>a-b)
-  const levels=11
+  // Wide flat lands alternate with short sample intervals at the rolled edges.
+  // Ending each radius with a tangential sample leaves a constant face normal
+  // across the brushed land and a moving highlight along the cast shoulder.
+  const levels=22
   for(const [i,x] of xs.entries()) {
     let lo=.260
     for(const center of fanCenters) {
@@ -60,12 +67,19 @@ function rail(side:number) {
     const hi=crown(side,x)
     // The rail rolls over the outer edge onto the side panel. Its inner
     // edge falls into the pockets between the three separate intake rings.
+    const shoulder=hi-.057
     const band:Point[]=[
-      [lo,.243],[lo,.266],[lo+.005,.273],[lo+.016,.284],[lo+.023,.287],
-      [hi-.059,.291],[hi-.044,.290],[hi-.013,.272],
-      [hi-.003,.263],[hi,.256],[hi,.225],
+      [lo+.001,.238],[lo+.001,.260],[lo+.002,.266],
+      [lo+.0045,.271],[lo+.010,.280],[lo+.014,.284],
+      [lo+.019,.287],[lo+.025,.2882],[T.MathUtils.lerp(lo+.025,shoulder,.12),.2884],
+      [T.MathUtils.lerp(lo+.025,shoulder,.87),.2895],[shoulder,.2897],[shoulder+.005,.2894],
+      [shoulder+.009,.2881],[shoulder+.013,.2858],[hi-.014,.2684],
+      [hi-.009,.2654],[hi-.005,.2617],[hi-.002,.257],
+      [hi-.0005,.2515],[hi,.246],[hi,.227],[hi-.003,.224],
     ]
-    for(const [v,z] of band) {
+    const sideBreak = Math.max(0,.0025-Math.min(x-start,end-x))
+    for(const [v,height] of band) {
+      const z=height-sideBreak
       const y=fanY+side*v
       pos.push(x,y,z)
       uv.push((x-left)/(right-left),(y-fanY+.614)/1.228)
@@ -78,10 +92,19 @@ function rail(side:number) {
       else idx.push(a,c,b,a,d,c)
     }
   }
-  for(const row of [0,xs.length-1])for(let k=1;k<levels-1;k++) {
-    const a=row*levels,b=a+k,c=b+1
-    if((row===0)===(side>0))idx.push(a,c,b)
-    else idx.push(a,b,c)
+  // Separate vertices keep the cast parting faces flat across the narrow gap.
+  for(const row of [0,xs.length-1]){
+    const cap=pos.length/3
+    const contour:T.Vector2[]=[]
+    for(let k=0;k<levels;k++){
+      const v=row*levels+k
+      pos.push(pos[3*v],pos[3*v+1],pos[3*v+2]);uv.push(uv[2*v],uv[2*v+1])
+      contour.push(new T.Vector2(pos[3*v+1],pos[3*v+2]))
+    }
+    for(const [a,b,c] of T.ShapeUtils.triangulateShape(contour,[])){
+      if(row===0)idx.push(cap+c,cap+b,cap+a)
+      else idx.push(cap+a,cap+b,cap+c)
+    }
   }
   const mesh=new T.BufferGeometry()
   mesh.setAttribute('position',new T.Float32BufferAttribute(pos,3))
@@ -134,48 +157,115 @@ function sideRails(g:T.Group,cast:Mat,armor:Mat,ink:Mat,led:Mat) {
     const mark=add(g,new T.BoxGeometry(.039,.004,.010),led,x,top+.001,z)
     mark.rotation.y=x<1.2?-.60:.60
   }
+  // Five individual amber diffusers follow the pitched face of the rail.
+  // Both the socket and the lens have a side wall visible at grazing angles.
+  const socket=profile([[-.009,-.013],[.009,-.013],[.009,.013],[-.009,.013]],.005)
+  const lens=profile([[-.0068,-.011],[.0068,-.011],[.0068,.011],[-.0068,.011]],.004)
   for(let i=0;i<5;i++) {
-    const light=new T.Shape()
-    light.absellipse(0,0,.0075,.012,0,tau,false,-.27)
-    add(g,new T.ShapeGeometry(light,14),led,1.28+i*.037,fanY+.581,.2848)
+    const x=1.301+i*.039
+    const bezel=add(g,plate(socket,.0022,.00065),armor,x,fanY+.591,.2774)
+    const glass=add(g,plate(lens,.0024,.0007),led,x,fanY+.592,.2792)
+    for(const part of [bezel,glass]){part.rotation.x=-.48;part.rotateZ(.17)}
   }
 }
 
-function torx(g:T.Group,x:number,y:number,chrome:Mat,inside:Mat) {
-  const piece=new T.Shape()
-  piece.absarc(0,0,.016,0,tau,false)
-  const hole=new T.Path()
-  for(let j=0;j<48;j++){
-    const a=tau*j/48,r=.009+.0027*Math.cos(6*a)
-    if(!j)hole.moveTo(r,0)
-    else hole.lineTo(r*Math.cos(a),r*Math.sin(a))
+function alloyButton(g:T.Group,x:number,y:number,chrome:Mat,inside:Mat,phase:number) {
+  // The factory photos show turned button heads with a small recessed hex.
+  // The undercut separates the polished skirt from its seat on the silver face.
+  const seat:Point[]=[[.033,.287],[.040,.287],[.040,.2898],[.038,.291],[.033,.291]]
+  add(g,turned(seat,64),inside,x,y)
+  const head:Point[]=[[.0314,.2887],[.0354,.2887],[.0371,.2898],[.0377,.2924],
+    [.0378,.2961],[.0371,.2988],[.0366,.2992],[.0365,.3001],[.0369,.3006],[.0365,.3015],
+    [.0349,.3031],[.0325,.3040],[.021,.3048],[.010,.3051],[.0084,.3051]]
+  add(g,turned(head,80),chrome,x,y)
+  const rim=new T.Shape()
+  rim.absarc(0,0,.00845,0,tau,false)
+  const hex=new T.Path()
+  for(let i=0;i<6;i++) {
+    const a=phase+i*tau/6, hx=.0063*Math.cos(a), hy=.0063*Math.sin(a)
+    if(i===0)hex.moveTo(hx,hy)
+    else hex.lineTo(hx,hy)
   }
-  hole.closePath()
-  piece.holes.push(hole)
-  add(g,turned([[.031,.285],[.040,.285],[.041,.289],[.040,.295],[.038,.299],
-    [.034,.302],[.028,.304],[.022,.3053],[.016,.3058],[.014,.3058]],72),chrome,x,y)
-  add(g,plate(piece,.003,.0005,20),chrome,x,y,.3022)
-  add(g,new T.CircleGeometry(.015,36),inside,x,y,.296)
+  hex.closePath()
+  rim.holes.push(hex)
+  add(g,plate(rim,.0042,.00025,16),chrome,x,y,.30065)
+  add(g,new T.CircleGeometry(.008,24),inside,x,y,.3005)
 }
 
-function endShield(g:T.Group,cast:Mat,dark:Mat) {
-  // Local cap coordinates are -Z and Y. The diagonal slots are punched
-  // through the shield, opening straight on to the tail of the fin stack.
-  const cap=profile([[-.245,-.506],[-.20,-.546],[.207,-.546],[.25,-.506],[.25,.506],[.207,.546],[-.20,.546],[-.245,.506]],.012)
-  for(let k=0;k<7;k++) {
-    const y=-.255+k*.078
-    cap.holes.push(profile([[-.18,y-.023],[.072,y+.072],[.072,y+.095],[-.18,y+.001]],.004))
+// Draw an end casting in its physical Z/Y plane. Positive setback recesses
+// the piece behind the outermost return. Reversing the local X coordinate
+// keeps the front-face winding identical on the two opposing ends.
+function endPart(g:T.Group,end:number,outline:Point[],holes:Point[][],mat:Mat,setback:number,thickness:number,bevel=.003) {
+  const xy=(p:Point[])=>profile(p.map(([z,y])=>[-end*z,y]),.006)
+  const body=xy(outline)
+  for(const hole of holes)body.holes.push(xy(hole))
+  const endX=end>0?right:left
+  const panel=add(g,plate(body,thickness,bevel),mat,endX-end*(thickness+setback),fanY)
+  panel.rotation.y=end*Math.PI/2
+  return panel
+}
+
+function rectangle(z0:number,y0:number,z1:number,y1:number):Point[]{
+  return [[z0,y0],[z1,y0],[z1,y1],[z0,y1]]
+}
+
+function louverBlades(g:T.Group,end:number,mat:Mat,z0:number,z1:number,y0:number,y1:number,slope:number,
+  pitch:number,width:number,setback:number) {
+  // Intersect parallel strips with the window. The top and bottom blades end
+  // exactly at its lip. The open intervals expose the cooling stack behind it.
+  const rect=rectangle(z0,y0,z1,y1)
+  const intercept=([z,y]:Point)=>y-slope*(z-z0)
+  const limits=rect.map(intercept)
+  const low=Math.min(...limits),high=Math.max(...limits)
+  function clip(loop:Point[],limit:number,keepAbove:boolean){
+    const points:Point[]=[]
+    for(let k=0;k<loop.length;k++){
+      const a=loop[k],b=loop[(k+1)%loop.length]
+      const da=intercept(a)-limit, db=intercept(b)-limit
+      if(keepAbove?da>=0:da<=0) points.push(a)
+      if(da*db<0)points.push([T.MathUtils.lerp(a[0],b[0],da/(da-db)),T.MathUtils.lerp(a[1],b[1],da/(da-db))])
+    }
+    return points
   }
-  const lip=add(g,plate(cap,.022,.007),cast,right-.024,fanY,0)
-  lip.rotation.y=Math.PI/2
-  const writing=add(g,new T.PlaneGeometry(.48,.055),lettering('TUF GAMING','#b5b6b7'),right+.005,fanY,-.123)
-  writing.rotation.order='YXZ'
-  writing.rotation.y=Math.PI/2
-  writing.rotation.z=Math.PI/2
-  for(const y of [-.41,.41]) {
-    const eye=add(g,turned([[.011,-.005],[.024,-.005],[.024,0],[.017,.004],[.011,.001]],32),dark,right+.004,y,-.16)
+  for(let c=Math.floor(low/pitch)*pitch;c<high;c+=pitch){
+    const strip=clip(clip(rect,c,true),c+width,false)
+    if(strip.length>=3&&Math.abs(T.ShapeUtils.area(strip.map(p=>new T.Vector2(...p))))>.00008)
+      endPart(g,end,strip,[],mat,setback,.023,.0013)
+  }
+}
+
+function endShields(g:T.Group,cast:Mat,dark:Mat,chrome:Mat) {
+  // At the bracket end the casting crosses above the ports, then narrows
+  // into the louvered upright alongside them. Keep the steel flange exposed.
+  const io:Point[]=[[-.236,.548],[.210,.548],[.271,.522],[.283,.494],[.283,.288],[.271,.262],
+    [.271,-.258],[.283,-.287],[.283,-.492],[.220,-.543],[.132,-.543],[.123,-.533],
+    [.123,.274],[.114,.316],[.098,.326],[-.228,.326],[-.238,.339]]
+  const ioWindow=rectangle(.141,-.217,.255,.206)
+  endPart(g,-1,io,[ioWindow],cast,.005,.027,.005)
+  louverBlades(g,-1,dark,.139,.257,-.219,.208,-1.12,.044,.020,.012)
+
+  // The opposite end has two heavy corner cheeks. Between them, the narrow
+  // marked bridge sits ahead of the recessed grille and rear mounting flange.
+  const eyes=[-.437,.031,.447]
+  const fixingHole=(y:number)=>Array.from({length:32},(_,i):Point=>[-.213+.015*Math.cos(tau*i/32),y+.015*Math.sin(tau*i/32)])
+  for(const side of [-1,1]){
+    const cheek:Point[]=[[-.233,.274],[-.226,.265],[.228,.265],[.270,.273],[.282,.291],
+      [.282,.486],[.270,.509],[.214,.545],[-.188,.545],[-.233,.504]]
+    endPart(g,1,cheek.map(([z,y])=>[z,side*y]),[fixingHole(side>0?eyes[2]:eyes[0])],cast,.009,.028,.004)
+  }
+  const bridge=rectangle(-.194,-.269,.247,.269)
+  const grille=rectangle(-.148,-.257,.012,.257)
+  endPart(g,1,bridge,[grille],cast,.032,.021,.003)
+  louverBlades(g,1,cast,-.150,.014,-.26,.26,.96,.071,.029,.045)
+  const flange:Point[]=[[-.244,-.502],[-.185,-.502],[-.171,-.435],[-.170,-.159],[-.157,-.120],
+    [-.158,.107],[-.175,.16],[-.183,.48],[-.211,.514],[-.244,.512]]
+  endPart(g,1,flange,eyes.map(fixingHole),cast,0,.012,.002)
+  for(const y of eyes){
+    const eye=add(g,turned([[.010,-.010],[.015,-.007],[.020,-.001],[.020,.001],[.015,.001],[.010,-.008]],40),chrome,right,fanY+y,-.213)
     eye.rotation.y=Math.PI/2
   }
+  const text=add(g,new T.PlaneGeometry(.466,.057),lettering('TUF GAMING','#353639'),right-.027,fanY,.120)
+  text.rotation.order='YXZ';text.rotation.y=Math.PI/2;text.rotation.z=Math.PI/2
 }
 
 function shoulderReturns(g:T.Group,cast:Mat) {
@@ -188,7 +278,10 @@ function shoulderReturns(g:T.Group,cast:Mat) {
       [0,.498],[.018,.498],[.018,.538],[.084,.593],[.098,.593],
     ]
     const wedge=profile(section.map(([dx,h])=>[outer-end*dx,fanY+side*h]),.002)
-    add(g,plate(wedge,.463,.002),cast,0,0,-.206)
+    // Below the output bracket the return ends at the louver upright. A
+    // full-depth lower return here would pass through the second HDMI shell.
+    const rearZ=end<0&&side<0?.125:-.206
+    add(g,plate(wedge,.257-rearZ,.002),cast,0,0,rearZ)
   }
 }
 
@@ -223,13 +316,15 @@ export function buildFront() {
   const cast=grainFinish('#515357',.66,.43,'Bead-blasted diecast alloy')
   const intake=grainFinish('#45474b',.54,.50,'Cast bellmouth')
   const dark=new T.MeshStandardMaterial({color:'#232428',metalness:.42,roughness:.48,name:'Recesses'})
-  const chrome=new T.MeshStandardMaterial({color:'#cacbca',metalness:.88,roughness:.28,name:'Recessed fastener'})
+  const chrome=new T.MeshPhysicalMaterial({color:'#d7d7d3',metalness:.93,roughness:.31,anisotropy:.74,name:'Turned alloy fasteners'})
   const ink=new T.MeshStandardMaterial({color:'#dbddda',metalness:.22,roughness:.49,name:'Screen printed stripes'})
-  const led=new T.MeshStandardMaterial({name:'Aura light guide',color:'#ffdc53',emissive:'#ffb918',emissiveIntensity:1.25,metalness:.13,roughness:.32})
+  const led=new T.MeshStandardMaterial({name:'Aura light guide',color:'#eed01e',emissive:'#ffad04',emissiveIntensity:.79,metalness:.10,roughness:.34})
   led.userData.aura=true
   const satin=railsFinish()
-  const outer=profile([[left,.542],[left+.084,.614],[right-.084,.614],[right,.542],
-    [right,-.550],[right-.084,-.614],[left+.084,-.614],[left,-.550]],.008)
+  // The carrier seats inside the end castings. Extending it to the chassis
+  // envelope would occlude half the punched grille when viewed from the I/O.
+  const outer=profile([[left+.032,.536],[left+.095,.604],[right-.095,.604],[right-.031,.536],
+    [right-.031,-.536],[right-.095,-.604],[left+.095,-.604],[left+.032,-.536]],.008)
   for(const x of fanCenters){
     const circle=new T.Path()
     for(let j=0;j<128;j++){
@@ -240,8 +335,20 @@ export function buildFront() {
     circle.closePath()
     outer.holes.push(circle)
   }
+  for(let j=1;j<fanCenters.length;j++){
+    const x=(fanCenters[j-1]+fanCenters[j])/2
+    for(const side of [-1,1]){
+      const y=side*.247
+      outer.holes.push(profile(rectangle(x-.060,y-.0082,x+.060,y+.0082),.005))
+    }
+  }
   add(shroud,plate(outer,.038,.004),intake,0,fanY,.203)
-  for(const s of [1,-1])add(shroud,rail(s),satin)
+  const breakLeft=left+.084,breakRight=right-.084,gap=.0021
+  for(const side of [1,-1]){
+    add(shroud,rail(side,left,breakLeft-gap),satin)
+    add(shroud,rail(side,breakLeft+gap,breakRight-gap),satin)
+    add(shroud,rail(side,breakRight+gap,right),satin)
+  }
   const legend=arcLegend()
   for(const [i,x] of fanCenters.entries()){
     // A rolled inner lip turns down towards the rotating barrier ring.
@@ -251,10 +358,10 @@ export function buildFront() {
     const stamp=add(shroud,legendArc(.514),legend,x,fanY,.2857)
     stamp.rotation.z=[Math.PI/2,0,-Math.PI/2][i]
   }
-  for(const x of [-1.46,1.478])for(const side of [-1,1])torx(shroud,x,fanY+side*.477,chrome,dark)
+  for(const x of [-1.46,1.478])for(const side of [-1,1])alloyButton(shroud,x,fanY+side*.477,chrome,dark,x+side)
   sideRails(shroud,cast,dark,ink,led)
   shoulderReturns(shroud,cast)
-  endShield(shroud,cast,dark)
+  endShields(shroud,cast,dark,chrome)
   batch(shroud)
   return {shroud,...buildRotors()}
 }

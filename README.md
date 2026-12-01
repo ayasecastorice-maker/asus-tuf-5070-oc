@@ -12,6 +12,12 @@
 
 ![自由影棚的日光预设，从背面观察尾部贯穿风窗、压框与金属背板](previews/studio.webp)
 
+### v1.1 模型近摄
+
+前后两列使用同一相机、光照与裁切。观察风扇轮毂边缘的环形反光、背板风窗里的折叠鳍片，以及接口端斜格栅的透光间隙。进入实时影棚后，可将指针移到细节上滚轮放大，按住鼠标右键拖动取景。[打开细节图鉴](https://ayasecastorice-maker.github.io/asus-tuf-5070-oc/#atlas)
+
+![原版与精修版的同机位对照，包括轴流风扇、背板风窗和接口端护罩](previews/model-refinement.webp)
+
 拆解有五个阶段，依次为**压铸护罩 → 轴流风扇 → 鳍片与热管 → PCB 与核心 → 整卡重组**。滚动可以观察零件连续分离，也可以点击阶段按钮跳转。牵引线跟随当前部件，进入 PCB 阶段后指向裸晶表面。
 
 ![逐层拆解，显示散热器、PCB 与核心之间的位置关系和牵引线](previews/explode.webp)
@@ -36,6 +42,7 @@
 整卡按 **329 × 140 × 62.5 mm、3.125 槽**建立比例，模型空间的 1 个单位对应 100 mm。护罩的转折、三扇位置、背板开孔和两排显示接口由多角度资料交叉核对。型号尺寸、16 针供电口、3 × DisplayPort 2.1b、2 × HDMI 2.1b 和默认 / OC 频率取自官方规格。[华硕产品图与散热结构](https://www.asus.com/motherboards-components/graphics-cards/tuf-gaming/tuf-rtx5070-o12g-gaming/) · [华硕规格表](https://www.asus.com/motherboards-components/graphics-cards/tuf-gaming/tuf-rtx5070-o12g-gaming/techspec/) · [The FPS Review 样卡多角度实拍](https://www.thefpsreview.com/2025/04/01/asus-tuf-gaming-geforce-rtx-5070-oc-edition-video-card-review/)
 
 - **护罩与风扇**由带倒角的挤出轮廓、环形风道和逐截面扭转的叶片组成。三个轮毂能独立旋转，中央扇旋向与两侧相反。相关实现位于 [front.ts](src/model/front.ts) 和 [axialRotor.ts](src/model/axialRotor.ts)。
+- **精修细节**包括轮毂的浅拱盖面和车削镶边、接合叶根与叶尖环的曲面、接口端带斜百叶的 L 形护罩，以及卡尾的分体角盖、内凹字桥和三个安装孔。DP 与 HDMI 分别建出卷边金属壳、绝缘舌片和弯曲触点，可在斜视时观察它们的前后关系。[轮毂表面](src/model/frontFinish.ts) · [显示接口](src/model/io.ts)
 - **散热器与背板**包含折边鳍片、曲线热管、冷板、背板贯穿开孔和核心背面的压紧支架。散热孔和接口开口具有实际深度，从侧边转到背面时可以透视后方结构。[内部零件](src/model/internals.ts) · [背板](src/model/backplate.ts) · [I/O 挡板](src/model/io.ts)
 - **还原范围**以公开可见的外形、比例和接口为准。局部曲面、散热器内部走管、PCB 元件位置与核心封装为照片参考下的结构重建，未取得制造商 CAD 或工程公差。散热实验室的温度和红外色带用于解释风扇控制，未采集样卡热成像。装机校核只比较整卡外形，供电线弯折和支架需另外预留空间。
 
@@ -63,7 +70,7 @@ npm run build
 npm run preview
 ```
 
-完整下载包包含源码、已构建的 `dist/`、模型资源、截图和性能记录。解压后用任意静态 HTTP 服务托管 `dist/` 即可，例如在仓库根目录运行 `python -m http.server 8080 --directory dist`，再打开本机 8080 端口。[下载完整版本](https://github.com/ayasecastorice-maker/asus-tuf-5070-oc/releases/tag/v1.0.0)
+完整下载包包含源码、已构建的 `dist/`、模型资源、截图和性能记录。解压后用任意静态 HTTP 服务托管 `dist/` 即可，例如在仓库根目录运行 `python -m http.server 8080 --directory dist`，再打开本机 8080 端口。[下载完整版本](https://github.com/ayasecastorice-maker/asus-tuf-5070-oc/releases/latest)
 
 仓库包含烘焙好的页面素材。修改几何、灯光或拆解姿态后，使用 Playwright 调用本机 Chrome 重建。若尚未安装 Chrome，可先运行 `npx playwright install chrome`。
 
@@ -90,7 +97,7 @@ node tools/check-showcase.mjs --screenshots previews
 
 ```sh
 npm run build -- --base /asus-tuf-5070-oc/
-node tools/bench-lite.mjs dist 3 benchmarks/lite-swiftshader.json
+node tools/bench-lite.mjs dist 3 benchmarks/precision-after.json
 ```
 
 每轮新建独立浏览器上下文，在 **1360 × 890、DPR 1** 下，分别从首页顶部和拆解区滚动行程的 38% 处开始，在 **1.5 秒内滚动 983 px**。同一轮内回到起点、等待 550 ms，再滚动一次。每段采样期间均不截图。
@@ -102,11 +109,24 @@ node tools/bench-lite.mjs dist 3 benchmarks/lite-swiftshader.json
 | `trials` / `pooled` | 前者保留三轮各自的原始帧间隔，后者按同一场景和访问次序合并帧样本，用于计算总帧率与 P95。 |
 | `fps` / `p95Ms` | 帧率为采样间隔数除以总时间。P95 为按时长排序后的第 95 百分位帧间隔，越低越平稳。60 Hz 屏幕的一次刷新约为 16.7 ms。 |
 
-这些指标记录浏览器 `requestAnimationFrame` 回调的节奏。五个阶段的标签、牵引线落点和连续滚动中实际画出的模型帧另行验证，检查在计时结束后运行。[优化前源码](https://github.com/ayasecastorice-maker/asus-tuf-5070-oc/tree/98d26bde3ac197bbbd8b160512afbf7c8dfbaa17) · [优化前三轮原始数据](benchmarks/lite-baseline.json) · [发布版三轮原始数据](benchmarks/lite-swiftshader.json) · [基准脚本](tools/bench-lite.mjs)
+这些指标记录浏览器 `requestAnimationFrame` 回调的节奏。五个阶段的标签、牵引线落点和连续滚动中实际画出的模型帧另行验证，检查在计时结束后运行。[基准脚本](tools/bench-lite.mjs)
 
-### 同机结果
+### 模型精修前后同机复测
 
-以下是 Chrome 158.0.8127.89 使用 SwiftShader 时的三轮合并结果。两版使用同一模型、相同视口和滚动轨迹。
+本次重新测量了 v1.0.0 和 v1.1.0。两次均使用 Chrome 158.0.8127.89、ANGLE SwiftShader 纯软件渲染、同一视口与上述滚动轨迹，每版三轮。
+
+| 场景 | v1.0.0 FPS | v1.1.0 FPS | v1.0.0 P95 | v1.1.0 P95 |
+| --- | ---: | ---: | ---: | ---: |
+| 首页首次滚动 | 59.77 | 60.00 | 16.8 ms | 16.8 ms |
+| 首页重复滚动 | 59.55 | 60.00 | 16.8 ms | 16.7 ms |
+| 拆解首次滚动 | 60.00 | 60.00 | 16.8 ms | 16.7 ms |
+| 拆解重复滚动 | 60.00 | 60.00 | 16.7 ms | 16.7 ms |
+
+精修版在这次测试的四种场景中均测得约 60 FPS。连续扫过拆解章节时呈现了 49 个不同画面和全部五个标签；五个阶段的浏览器最终截图与对应模型源图的金属采样点匹配率为 98.77%–99.83%。本次数据对应 Lite 滚动，实时影棚的绘制开销随设备而变化。[原版复测数据](benchmarks/precision-before.json) · [精修版复测数据](benchmarks/precision-after.json)
+
+### v1.0 的渲染管线优化记录
+
+下表保留首次发布 v1.0 时的历史记录。同一批次使用同一模型、相同视口和滚动轨迹，对照当时的两种绘制实现。[优化前源码](https://github.com/ayasecastorice-maker/asus-tuf-5070-oc/tree/98d26bde3ac197bbbd8b160512afbf7c8dfbaa17) · [优化前数据](benchmarks/lite-baseline.json) · [v1.0 发布时数据](benchmarks/lite-swiftshader.json)
 
 | 场景 | 优化前 FPS | 发布版 FPS | 优化前 P95 | 发布版 P95 |
 | --- | ---: | ---: | ---: | ---: |

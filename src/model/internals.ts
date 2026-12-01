@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { buildBackplate } from './backplate'
 import { buildIO } from './io'
 import { add, block, canvasMap, circle, cylinder, extrude, finish, mergeAssembly, polygon, rounded, type Point } from './metalwork'
@@ -22,7 +23,8 @@ function channelFinish(material:T.MeshStandardMaterial, cooler:T.Group, pipe=fal
     shader.fragmentShader='varying vec3 vSink; uniform float uCoolerOpen;\n'+shader.fragmentShader
     const attenuation=pipe?`
       float access=smoothstep(1.49,1.59,abs(vSink.x));
-      outgoingLight*=mix(.105+.35*access,.63+.30*access,uCoolerOpen);
+      float window=smoothstep(.58,.74,vSink.x)*(1.-smoothstep(-.205,-.135,vSink.z));
+      outgoingLight*=mix(.105+.35*access+.48*window,.63+.30*access,uCoolerOpen);
     `:`
       float rear=vSink.x<.53?-.142:-.263;
       float entrance=min(.156-vSink.z,vSink.z-rear);
@@ -48,6 +50,20 @@ function heatsink() {
   const pads=finish(0x656b68,.79,.12)
   const dark=finish(0x393b3a,.48,.70)
   const basis=new T.Matrix4().makeBasis(new T.Vector3(0,1,0),new T.Vector3(0,0,1),new T.Vector3(1,0,0))
+  // Folded tongues interlock adjacent sheets. Each root curves away from its
+  // fin before the hem seats at the next fin, leaving the air channel open.
+  const tongue=new T.Shape()
+  tongue.moveTo(0,.014)
+  tongue.bezierCurveTo(0,.006,.0015,.003,.006,.001)
+  tongue.lineTo(.012,-.001)
+  tongue.quadraticCurveTo(.015,-.002,.0155,-.004)
+  tongue.lineTo(.0174,-.003)
+  tongue.quadraticCurveTo(.0175,.0005,.013,.0016)
+  tongue.lineTo(.007,.0034)
+  tongue.bezierCurveTo(.0038,.0047,.0023,.007,.0023,.014)
+  tongue.closePath()
+  const foldedTab=new T.ExtrudeGeometry(tongue,{depth:.019,bevelEnabled:false,curveSegments:4})
+    .rotateX(Math.PI/2)
   // The rear of the first two banks clears the PCB. The open tail bank
   // extends nearly to the backplate; the spaces between its sheets carry flow.
   for(const [first,last,rear,halfH] of [[-1.526,-.69,-.141,.568],[-.654,.52,-.143,.580],[.55,1.542,-.263,.576]]){
@@ -71,6 +87,13 @@ function heatsink() {
     geom.computeVertexNormals()
     const n=Math.round((last-first)/.0172)+1, step=(last-first)/(n-1)
     for(let i=0;i<n;i++)add(cooler,geom,sheet,first+i*step)
+    if(rear < -.20){
+      for(let i=0;i<n-1;i++){
+        const x=first+i*step
+        add(cooler,foldedTab,nickel,x,.023,rear+.006)
+        add(cooler,foldedTab,nickel,x,-.006,rear+.010)
+      }
+    }
     // Small folded tabs lock the fin pitch at the fan-facing edge.
     for(const y of [-.412,.371]){
       block(cooler,edge,(first+last)/2,y,.149,last-first+.004,.011,.008)
@@ -83,8 +106,9 @@ function heatsink() {
   for(const [j,y] of [-.318,-.158,-.002,.165,.319].entries()){
     const start=.019*(j-2)
     pipe([[-1.56,y*.86,-.041],[-1.32,y*.87,-.058],[-.95,y*.74,-.097],[-.65,y*.59,-.11],
-      [-.39,y*.64,-.103],[-.05,y*.86,-.076],[.46,y,.017+start],[.82,y*1.12,.023+start],[1.32,y*1.18,.027+start],[1.57,y*1.18,.027+start]],.031)
-    const crown=add(cooler,cylinder(.024,.030,.014),tubes,1.575,y*1.18,.027+start)
+      [-.39,y*.64,-.103],[-.05,y*.86,-.076],[.46,y,-.083+start],[.71,y*1.07,-.156],
+      [.89,y*1.13,-.203+start*.22],[1.34,y*1.18,-.208+start*.22],[1.57,y*1.18,-.197+start*.22]],.031)
+    const crown=add(cooler,cylinder(.024,.030,.014),tubes,1.575,y*1.18,-.197+start*.22)
     crown.rotation.y=Math.PI/2
   }
   add(cooler,extrude(rounded(-1.03,-.405,1.10,.784,.048),.046,.008),nickel,0,0,-.163)
@@ -156,9 +180,10 @@ function electronics() {
   const memoryPositions:Point[]=[[-.824,.168],[-.824,-.029],[-.787,-.273],[-.548,-.28],[-.331,-.277],[-.274,-.047]]
   const dram=extrude(rounded(-.078,-.056,.156,.112,.007),.017,.003)
   memoryPositions.forEach(([x,y],i)=>{
-    block(board,substrate,x,y,-.229,.167,.121,.007)
+    const carrier=block(board,substrate,x,y,-.229,.167,.121,.007)
     const chip=add(board,dram,black,x,y,-.226)
     chip.rotation.z=i<2||i===5?Math.PI/2:0
+    carrier.rotation.z=chip.rotation.z
     block(board,ceramicDark,x,y,-.205,i<2||i===5?.062:.09,.002,.001)
   })
   const inductor=extrude(rounded(-.045,-.049,.09,.098,.008),.044,.004)
@@ -177,10 +202,34 @@ function electronics() {
     const terminal=w*.19
     for(const s of [-1,1])block(board,solder,x+s*(w-terminal)/2,y,z,terminal,h+.0008,.0068)
   }
-  // The spring-frame window on the rear exposes the solder side of GB205.
-  for(let col=0;col<8;col++)for(let row=0;row<13;row++){
-    if((row+col*3)%11===0)continue
-    mlcc(chipX+(col-3.5)*.026,chipY+(row-6)*.020,-.253,.020,.0116,(row+col)%4!==0)
+  // Viewed through the backplate spring frame: three larger banks, with
+  // smaller passives around them. Locations are reconstructed from the rear photo.
+  const chipBody=new RoundedBoxGeometry(1,1,1,1,.16)
+  const capEnd=new RoundedBoxGeometry(1,1,1,1,.11)
+  function rearCap(x:number,y:number,length:number,width:number,vertical:boolean){
+    const px=chipX+x,py=chipY+y
+    const depth=width*.45, z=-.248-depth/2
+    const body=add(board,chipBody,ceramic,px,py,z)
+    body.scale.set(length*.70,width,depth)
+    body.rotation.z=vertical?Math.PI/2:0
+    for(const sign of [-1,1]){
+      const offset=sign*length*.405
+      const cap=add(board,capEnd,solder,px+(vertical?0:offset),py+(vertical?offset:0),z)
+      cap.scale.set(length*.19,width*1.025,depth*1.08)
+      cap.rotation.z=body.rotation.z
+    }
+  }
+  for(const centerY of [-.082,0,.082]){
+    for(let row=0;row<2;row++)for(let col=0;col<5;col++)
+      rearCap(.012+col*.018,centerY+(row-.5)*.026,.023,.013,true)
+    for(let row=0;row<3;row++)for(let col=0;col<4;col++)
+      rearCap(-.074+col*.018,centerY+(row-1)*.018,.014,.009,row!==1)
+    for(let col=0;col<7;col++)rearCap(-.033+col*.016,centerY+.032,.013,.007,false)
+  }
+  for(let row=0;row<12;row++){
+    const y=(row-5.5)*.020
+    rearCap(-.097,y,.014,.008,row%3!==0)
+    rearCap(.108,y,.014,.009,row%3===0)
   }
   for(let side=0;side<2;side++)for(let i=0;i<50;i++){
     const zone=Math.floor(i/10),idx=i%10

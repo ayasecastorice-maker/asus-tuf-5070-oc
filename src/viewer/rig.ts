@@ -285,8 +285,9 @@ export function createRig(canvas:HTMLCanvasElement, keepBuffer=false) {
   }
   function orbit(onChange:()=>void){
     controls=new OrbitControls(camera,canvas)
-    controls.enablePan=false;controls.enableDamping=false;controls.rotateSpeed=.59
-    controls.minZoom=.67;controls.maxZoom=3.1
+    controls.enableDamping=false;controls.rotateSpeed=.59
+    controls.zoomToCursor=true
+    controls.minZoom=.67;controls.maxZoom=4.8
     controls.addEventListener('change',onChange)
     lookKey=''
     setCamera();fit()

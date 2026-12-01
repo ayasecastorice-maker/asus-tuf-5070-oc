@@ -3,13 +3,13 @@ import { useEffect, useRef } from 'react'
 import Lenis from 'lenis'
 import { gsap } from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { frameCounts } from './viewer/types'
+import { asset, frameCounts } from './viewer/types'
 
 export const official =
   'https://www.asus.com/motherboards-components/graphics-cards/tuf-gaming/tuf-rtx5070-o12g-gaming/'
 export const review =
   'https://www.thefpsreview.com/2025/04/01/asus-tuf-gaming-geforce-rtx-5070-oc-edition-video-card-review/'
-export const media = (name: string) => import.meta.env.BASE_URL + 'media/' + name + '.webp'
+export const media = (name: string) => asset(name + '.webp')
 export type Quality = 'auto' | 'real' | 'lite'
 interface Settings {
   quality: Quality

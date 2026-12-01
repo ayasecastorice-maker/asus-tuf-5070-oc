@@ -63,6 +63,8 @@ try{
   for(let i=0;i<=8;i++)await cap('ir-'+i,{mode:'thermal',infrared:true,load:i*12.5},900,500)
   await cap('fan-detail',{mode:'studio',azimuth:-.37,preset:'daylight'},1260,700,{target:[-.62,.12,.29],zoom:2.65})
   await cap('back-detail',{mode:'studio',azimuth:Math.PI-.42,preset:'daylight'},1260,700,{target:[.94,.02,-.29],zoom:2.4,invert:true})
+  await cap('io-detail',{mode:'studio',azimuth:-1.70,preset:'daylight'},1260,700,{target:[-1.62,-.435,-.129],zoom:3.6})
+  await cap('core-detail',{mode:'studio',angle:'back',preset:'daylight'},1260,700,{target:[-.557,-.008,-.267],zoom:3.7})
   await cap('bios-detail',{mode:'studio',azimuth:Math.PI+.09,preset:'daylight'},1100,620,{target:[.294,.600,-.198],zoom:4.8})
   console.log('Product plates and detail views rendered.')
   const anchors=[]

@@ -274,11 +274,18 @@ const plates = [
     text: '从侧面可以看到护罩、鳍片和背板夹在一起的层次，16 针供电口位于卡的上边缘。',
   },
   {
-    image: 'io',
+    image: 'io-detail',
     name: '接口挡板',
     code: 'DISPLAY I/O',
-    head: '五个输出，两种接口',
-    text: '三个 DisplayPort 和两个 HDMI 分布在挡板上。放大观察，DisplayPort 的单侧斜角与 HDMI 的对称轮廓很容易区分。',
+    head: '沿插座边缘看进去',
+    text: '斜看挡板下部，可以比较 DisplayPort 的单侧斜角与两个 HDMI 的对称开口。金属壳、绝缘舌片和触点分处不同深度。',
+  },
+  {
+    image: 'core-detail',
+    name: '核心背面',
+    code: 'GPU RETENTION',
+    head: '穿过压框看电路板',
+    text: '四臂压框围着 GPU 背面。中间窗口露出分区排列的陶瓷电容，电容两端的镀层在日光下呈窄条反光。',
   },
 ] as const
 export function Atlas() {
