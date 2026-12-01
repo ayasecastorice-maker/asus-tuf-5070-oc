@@ -15,9 +15,15 @@ const hash = (buffer) => createHash('sha256').update(buffer).digest('hex')
 let browser, server
 try {
   if (folder) await fs.mkdir(folder, { recursive: true })
-  if (!online)
-    server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false }, logLevel: 'error' })
-  const base = online || 'http://127.0.0.1:' + server.httpServer.address().port + '/'
+  let base = online
+  if (!base) {
+    const html = await fs.readFile(new URL('../dist/index.html', import.meta.url), 'utf8')
+    const entry = html.match(/<script[^>]+src="([^"]+\.js)"/)?.[1]
+    assert.ok(entry, 'Build with npm run build before previewing the site')
+    const mount = new URL('..', new URL(entry, 'http://127.0.0.1/')).pathname
+    server = await preview({ base: mount, preview: { host: '127.0.0.1', port: 0, open: false }, logLevel: 'error' })
+    base = 'http://127.0.0.1:' + server.httpServer.address().port + mount
+  }
   browser = await chromium.launch({
     channel: 'chrome',
     headless: true,
@@ -41,15 +47,64 @@ try {
   }
   async function screenshot(file, el) {
     if (!folder) return
-    const opts = { path: path.join(folder, file + '.png'), animations: 'disabled' }
-    if (el) await el.screenshot(opts)
-    else await page.screenshot(opts)
+    const opts = { animations: 'disabled' }
+    const png = el ? await el.screenshot(opts) : await page.screenshot(opts)
+    const webp = await page.evaluate(async (base64) => {
+      const input = await fetch('data:image/png;base64,' + base64)
+      const pixels = await createImageBitmap(await input.blob())
+      const frame = document.createElement('canvas')
+      frame.width = pixels.width
+      frame.height = pixels.height
+      frame.getContext('2d').drawImage(pixels, 0, 0)
+      pixels.close()
+      return frame.toDataURL('image/webp', 0.93).split(',')[1]
+    }, png.toString('base64'))
+    await fs.writeFile(path.join(folder, file + '.webp'), Buffer.from(webp, 'base64'))
+  }
+  async function assertFilmVisible(holder) {
+    const film = holder.locator('canvas[data-presented]')
+    await film.waitFor()
+    const visible = await page.screenshot()
+    const previous = await film.evaluate((c) => {
+      const old = c.style.visibility
+      c.style.visibility = 'hidden'
+      return old
+    })
+    let backdrop
+    try {
+      backdrop = await page.screenshot()
+    } finally {
+      await film.evaluate((c, old) => { c.style.visibility = old }, previous)
+    }
+    const coverage = await page.evaluate(async (captures) => {
+      const pixels = await Promise.all(captures.map(async (encoded) => {
+        const input = await fetch('data:image/png;base64,' + encoded)
+        const image = await createImageBitmap(await input.blob())
+        const scratch = new OffscreenCanvas(image.width, image.height)
+        const ctx = scratch.getContext('2d', { willReadFrequently: true })
+        ctx.drawImage(image, 0, 0)
+        const samples = ctx.getImageData(0, 0, image.width, image.height).data
+        image.close()
+        return samples
+      }))
+      let changed = 0
+      const [a, b] = pixels
+      for (let i = 0; i < a.length; i += 4) {
+        if (Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]) > 24) changed++
+      }
+      return changed / (a.length / 4)
+    }, [visible, backdrop].map((png) => png.toString('base64')))
+    assert.ok(coverage > 0.02, 'The model must visibly cover the stage. Screenshot pixel coverage: ' + coverage)
   }
   const response = await page.goto(base + '#overview', { waitUntil: 'domcontentloaded', timeout: 90000 })
   assert.equal(response.status(), 200)
   await page.locator('.hero-model img').evaluate((i) => i.decode())
   await page.evaluate(() => document.fonts.ready)
   await screenshot('overview')
+  await page.evaluate(() => scrollTo({ top: 230, behavior: 'instant' }))
+  await page.waitForFunction(() => Number(document.querySelector('.tuf-product-hero canvas')?.dataset.presented) > 0)
+  await assertFilmVisible(page.locator('.tuf-product-hero'))
+  await enter('overview')
   await page.getByRole('link', { name: '进入 3D 影棚' }).click()
   const canvas = page.locator('.tuf-product-studio[data-renderer=webgl] canvas')
   await canvas.waitFor({ timeout: 90000 })
@@ -89,6 +144,11 @@ try {
       document.querySelector('.exp-steps button:nth-child(4)').getAttribute('aria-pressed') === 'true',
   )
   await page.locator('.tuf-product-explode svg circle').waitFor()
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('.tuf-product-explode canvas[data-presented]')
+    return canvas && Number(canvas.dataset.presented) >= 30 && Number(canvas.dataset.presented) < 40
+  })
+  await assertFilmVisible(page.locator('.tuf-product-explode'))
   await screenshot('explode', page.locator('.explode-stick'))
   await enter('atlas')
   await page.getByRole('button', { name: '背板开孔' }).click()

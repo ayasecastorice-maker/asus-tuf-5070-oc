@@ -10,7 +10,7 @@
 
 影棚提供一张斜视图和六个**正投影视角**。风扇面与背板适合核对三扇的位置和尾部开孔，供电侧与金手指侧展示 PCB 在卡身中的位置，接口端与尾端则能看清散热器厚度。拖动旋转，滚轮或双指缩放。切到「日光」观察折面的高光，切到「线框」查看叶片的曲率与分段。
 
-![自由影棚，显示日光下的模型、六向视图入口和材质选项](previews/studio.webp)
+![自由影棚的日光预设，从背面观察尾部贯穿风窗、压框与金属背板](previews/studio.webp)
 
 拆解有五个阶段，依次为**压铸护罩 → 轴流风扇 → 鳍片与热管 → PCB 与核心 → 整卡重组**。滚动可以观察零件连续分离，也可以点击阶段按钮跳转。牵引线跟随当前部件，进入 PCB 阶段后指向裸晶表面。
 
@@ -63,6 +63,8 @@ npm run build
 npm run preview
 ```
 
+完整下载包包含源码、已构建的 `dist/`、模型资源、截图和性能记录。解压后用任意静态 HTTP 服务托管 `dist/` 即可，例如在仓库根目录运行 `python -m http.server 8080 --directory dist`，再打开本机 8080 端口。[下载完整版本](https://github.com/ayasecastorice-maker/asus-tuf-5070-oc/releases/tag/v1.0.0)
+
 仓库包含烘焙好的页面素材。修改几何、灯光或拆解姿态后，使用 Playwright 调用本机 Chrome 重建。若尚未安装 Chrome，可先运行 `npx playwright install chrome`。
 
 ```sh
@@ -75,6 +77,9 @@ npm run build
 
 # 对本地生产构建执行桌面及移动端交互检查
 node tools/check-showcase.mjs
+
+# 将本地实测画面保存为 README 使用的 WebP 截图
+node tools/check-showcase.mjs --screenshots previews
 ```
 
 烘焙器会自行启动临时 Vite 服务，将图像写入 `public/media/`。完整烘焙还会同步更新 `src/viewer/anchors.json`。模型和锚点应随同一批素材提交。
@@ -84,7 +89,7 @@ node tools/check-showcase.mjs
 先执行生产构建，再运行以下命令。脚本自建本地 HTTP 服务，启动使用 ANGLE / SwiftShader 的无头 Chrome，验证页面实际选中预烘焙渲染。浏览器版本、渲染器名称、构建首页哈希和原始逐帧间隔一并写入 JSON。
 
 ```sh
-npm run build
+npm run build -- --base /asus-tuf-5070-oc/
 node tools/bench-lite.mjs dist 3 benchmarks/lite-swiftshader.json
 ```
 
@@ -97,4 +102,19 @@ node tools/bench-lite.mjs dist 3 benchmarks/lite-swiftshader.json
 | `trials` / `pooled` | 前者保留三轮各自的原始帧间隔，后者按同一场景和访问次序合并帧样本，用于计算总帧率与 P95。 |
 | `fps` / `p95Ms` | 帧率为采样间隔数除以总时间。P95 为按时长排序后的第 95 百分位帧间隔，越低越平稳。60 Hz 屏幕的一次刷新约为 16.7 ms。 |
 
-这些指标记录浏览器 `requestAnimationFrame` 回调的节奏。比较两版时应保持机器、Chrome 版本、浏览器参数及上述轨迹一致。脚本另检验五个拆解阶段的标签与牵引线落点，检查过程在计时后运行。[三轮原始数据](benchmarks/lite-swiftshader.json) · [基准脚本](tools/bench-lite.mjs)
+这些指标记录浏览器 `requestAnimationFrame` 回调的节奏。五个阶段的标签、牵引线落点和连续滚动中实际画出的模型帧另行验证，检查在计时结束后运行。[优化前源码](https://github.com/ayasecastorice-maker/asus-tuf-5070-oc/tree/98d26bde3ac197bbbd8b160512afbf7c8dfbaa17) · [优化前三轮原始数据](benchmarks/lite-baseline.json) · [发布版三轮原始数据](benchmarks/lite-swiftshader.json) · [基准脚本](tools/bench-lite.mjs)
+
+### 同机结果
+
+以下是 Chrome 158.0.8127.89 使用 SwiftShader 时的三轮合并结果。两版使用同一模型、相同视口和滚动轨迹。
+
+| 场景 | 优化前 FPS | 发布版 FPS | 优化前 P95 | 发布版 P95 |
+| --- | ---: | ---: | ---: | ---: |
+| 首页首次滚动 | 15.81 | 52.22 | 200.0 ms | 33.3 ms |
+| 首页重复滚动 | 23.25 | 51.55 | 100.1 ms | 33.4 ms |
+| 拆解首次滚动 | 24.96 | 52.44 | 83.3 ms | 33.3 ms |
+| 拆解重复滚动 | 26.71 | 52.89 | 66.7 ms | 33.3 ms |
+
+Lite 将灯光渐变与地面细线烘焙为背景，在贴合产品的 Canvas 区域内绘制已解码的 `ImageBitmap`，并用局部 SVG 跟随当前零件。首次进入拆解约为 52.4 FPS，P95 仍高于 60 Hz 的 16.7 ms 刷新周期，部分帧会错过一次刷新。[Lite 序列绘制](src/viewer/Film.tsx) · [背景生成](tools/bake-surfaces.mjs)
+
+为确认屏幕上实际画出了模型，脚本把浏览器最终截图与相应 WebP 源帧的金属表面采样点逐一比较。五个拆解阶段的匹配率均超过 98%，另一次扫过 98% 拆解行程时实际观察到 49 个不同画面及全部五个标签。[像素核对实现](tools/check-plate.mjs)

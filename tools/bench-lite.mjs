@@ -7,6 +7,7 @@ import {existsSync} from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import {gzipSync} from 'node:zlib'
+import {checkPlate} from './check-plate.mjs'
 
 const require=createRequire(import.meta.url)
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright')
@@ -76,9 +77,11 @@ async function validate(page,range){
     await page.waitForFunction(k=>document.querySelectorAll('.exp-steps button')[k]?.getAttribute('aria-pressed')==='true',k)
     const state=await page.locator('.tuf-product-explode').evaluate(el=>{
       const rect=el.getBoundingClientRect(),pin=el.querySelector('circle'),image=el.querySelector('img')
-      const i=Number(image?.src.match(/\/(\d+)\.webp/)?.[1])
-      if(!pin||!image?.complete||!Number.isFinite(i)||!image.naturalWidth)return null
-      return {i,x:+pin.getAttribute('cx'),y:+pin.getAttribute('cy'),w:rect.width,h:rect.height,
+      const film=el.querySelector('canvas[data-presented]')
+      const i=Number(film?.dataset.presented??image?.src.match(/\/(\d+)\.webp/)?.[1])
+      if(!pin||!Number.isFinite(i)||!(film?.width||(image?.complete&&image.naturalWidth)))return null
+      const point=new DOMPoint(pin.cx.baseVal.value,pin.cy.baseVal.value).matrixTransform(pin.getScreenCTM())
+      return {i,x:point.x-rect.x,y:point.y-rect.y,w:rect.width,h:rect.height,
         label:el.querySelector('svg text').textContent,path:el.querySelector('polyline').getAttribute('points')}
     })
     assert(state,'Missing baked image or projected marker')
@@ -86,7 +89,8 @@ async function validate(page,range){
     const err=Math.hypot(state.x-((state.w-w)/2+a.x*w),state.y-((state.h-h)/2+a.y*h))
     assert.equal(a.layer,k)
     assert(err<1&&state.path&&state.label)
-    phases.push({stage:k+1,frame:state.i,label:state.label,anchorErrorPx:+err.toFixed(3)})
+    const pixels=await checkPlate(page,'explode',state.i)
+    phases.push({stage:k+1,frame:state.i,label:state.label,anchorErrorPx:+err.toFixed(3),pixels})
   }
   await position(page,Math.round(range.start),550)
   const sweep=await page.evaluate(({start,travel})=>new Promise(resolve=>{
@@ -97,8 +101,9 @@ async function validate(page,range){
       first??=t
       const p=Math.min(1,(t-first)/2600)
       scrollTo({top:Math.round(start+travel*.98*p),behavior:'instant'})
-      const image=stage.querySelector('img'),label=stage.querySelector('svg text')?.textContent
-      if(image?.complete&&image.naturalWidth&&label){frames.add(image.currentSrc);labels.add(label)}
+      const image=stage.querySelector('img'),film=stage.querySelector('canvas[data-presented]'),label=stage.querySelector('svg text')?.textContent
+      const frame=film?.dataset.presented??(image?.complete&&image.naturalWidth?image.currentSrc:undefined)
+      if(frame!==undefined&&label){frames.add(frame);labels.add(label)}
       if(p<1)requestAnimationFrame(tick)
       else resolve({distinctPresentedFrames:frames.size,labels:[...labels]})
     }

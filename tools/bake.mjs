@@ -8,6 +8,7 @@ import {createRequire} from 'node:module'
 import {createHash} from 'node:crypto'
 import {createServer} from 'vite'
 import {animatedWebP} from './bake-animation.mjs'
+import {bakeSurfaces} from './bake-surfaces.mjs'
 
 const require=createRequire(import.meta.url)
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright')
@@ -39,6 +40,7 @@ try{
   await page.goto('http://127.0.0.1:'+server.httpServer.address().port+pageRoute)
   await page.waitForFunction(()=>!!window.captureTUF,undefined,{timeout:120000})
   const counts=await page.evaluate(()=>window.tufFrameCounts)
+  await bakeSurfaces(page,work)
   const digits=i=>String(i).padStart(2,'0')
   async function encoded(pose,w,h,detail,phase){
     const {data,anchor}=await page.evaluate(([p,w,h,d,a])=>window.captureTUF(p,w,h,d,a),[pose,w,h,detail,phase])

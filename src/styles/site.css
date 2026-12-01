@@ -629,6 +629,34 @@ section[id] {
   position: relative;
   background: #1a1d1f;
 }
+/* Store each lit studio wall in a single opaque software-rasterized layer.
+   Swapping the moving product can then reuse the backdrop without blending
+   the full viewport's gradients and mask again. */
+html[data-lite='true'] header {
+  background: #121415;
+}
+html[data-lite='true'] .hero {
+  background: #1c1e21 url('/media/surface-hero.webp') center / 100% 100% no-repeat;
+}
+html[data-lite='true'] .explode-stick {
+  background: #1c1e20 url('/media/surface-explode.webp') center / 100% 100% no-repeat;
+}
+html[data-lite='true'] .studio-view {
+  background: #1c1f22 url('/media/surface-studio.webp') center / 100% 100% no-repeat;
+}
+html[data-lite='true'] .studio-view.tone-daylight {
+  background-image: url('/media/surface-daylight.webp');
+}
+html[data-lite='true'] .studio-view.tone-wire {
+  background: #1a2325;
+}
+html[data-lite='true'] .hero::before,
+html[data-lite='true'] .hero-floor,
+html[data-lite='true'] .hero-rules,
+html[data-lite='true'] .hero-halo,
+html[data-lite='true'] .studio-grid {
+  display: none;
+}
 .explode-stick {
   position: sticky;
   top: var(--nav);

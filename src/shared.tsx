@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import Lenis from 'lenis'
 import { gsap } from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { frameCounts } from './viewer/types'
 
 export const official =
   'https://www.asus.com/motherboards-components/graphics-cards/tuf-gaming/tuf-rtx5070-o12g-gaming/'
@@ -52,14 +53,24 @@ export function useTimeline(id: string, update: (p: number) => void) {
   useEffect(() => {
     const el = document.getElementById(id)
     if (!el) return
+    const frames = id === 'overview' ? frameCounts.hero : id === 'explode' ? frameCounts.explode : 0
+    let sent = -1
+    function publish({ progress }: { progress: number }) {
+      const p = frames && document.documentElement.dataset.lite === 'true'
+        ? Math.round(progress * (frames - 1)) / (frames - 1)
+        : progress
+      if (p === sent) return
+      sent = p
+      latest.current(p)
+    }
     const trigger = ScrollTrigger.create({
       trigger: el,
       start: () => 'top top+=' + headerHeight(),
       end: () =>
         '+=' +
         Math.max(1, id === 'explode' ? el.offsetHeight - innerHeight + headerHeight() : el.offsetHeight),
-      onUpdate: (t) => latest.current(t.progress),
-      onRefresh: (t) => latest.current(t.progress),
+      onUpdate: publish,
+      onRefresh: publish,
     })
     return () => trigger.kill()
   }, [id])
