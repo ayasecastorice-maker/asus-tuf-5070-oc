@@ -1,0 +1,115 @@
+.firmware { background: #191b1c; }
+.firmware-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.36fr) minmax(330px, .8fr);
+  align-items: stretch;
+  border-block: 1px solid #50514b;
+}
+.firmware-figure {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #111414;
+}
+.firmware-plate {
+  position: relative;
+  display: grid;
+  flex: 1;
+  align-content: center;
+  background: radial-gradient(ellipse at 48% 50%, #373b3a, #202323 82%);
+  overflow: hidden;
+}
+.firmware-viewport { position: relative; }
+.firmware-plate img { display: block; width: 100%; height: auto; transform: rotate(180deg); }
+.firmware-pin {
+  pointer-events: none;
+  position: absolute;
+  top: 44%; left: 35.6%;
+  width: 1px; height: 20%;
+  background: var(--accent);
+  box-shadow: 0 0 2px #000;
+}
+.firmware-pin::after {
+  content: ''; position: absolute; left: -3px; top: -3px;
+  width: 7px; height: 7px; border: 1px solid var(--accent); border-radius: 50%;
+  background: #292b2a;
+}
+.firmware-pin span {
+  position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+  white-space: nowrap; background: var(--accent); color: #201e15;
+  padding: 4px 8px; font: bold 11px var(--mono); letter-spacing: .06em;
+}
+.firmware-figure figcaption {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+  padding: 15px 20px; color: #bfc3bc; font-size: 12px; border-top: 1px solid #3c403d;
+}
+.firmware-console {
+  display: flex; flex-direction: column; min-width: 0; row-gap: 20px;
+  padding: 25px clamp(20px, 3vw, 46px); border-left: 1px solid #474b47;
+}
+.firmware-console fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.firmware-console legend { padding: 0; font-weight: 680; font-size: 18px; }
+.firmware-console legend small {
+  margin-left: 8px; color: #a2a8a2; font: 11px var(--mono); letter-spacing: .07em;
+}
+.firmware-selector {
+  position: relative; display: grid; grid-template-columns: 1fr 1fr;
+  width: min(100%, 255px); margin: 16px 0 7px;
+}
+.firmware-selector label, .firmware-presets label { position: relative; cursor: pointer; }
+.firmware-selector input, .firmware-presets input {
+  position: absolute; width: 1px; height: 1px; opacity: 0;
+}
+.firmware-selector label > span {
+  display: block; text-align: center; padding: 34px 4px 7px;
+  font: 700 13px var(--mono); color: #acb0ab;
+}
+.firmware-selector label b { font: 500 13px Arial, sans-serif; }
+.firmware-console input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.firmware-selector input:checked + span { color: var(--accent); }
+.firmware-track {
+  position: absolute; top: 0; left: 25%; right: 25%; height: 28px; padding: 4px;
+  border-radius: 3px; border: 2px solid #82847b; background: #141714;
+  box-shadow: inset 0 3px 8px #030403, 0 1px 0 #bbb9a7; pointer-events: none;
+}
+.firmware-track i {
+  display: block; height: 100%; width: 50%; border-radius: 2px;
+  background: repeating-linear-gradient(90deg, #5c5d56 0 3px, #83847b 4px, #3e403d 5px 7px);
+  box-shadow: 0 1px 3px #040404, inset 0 1px 0 #a2a49a;
+  transition: transform .16s ease-out;
+}
+.firmware-selector[data-position="q"] .firmware-track i { transform: translateX(100%); }
+.firmware-console .firmware-hardware p { min-height: 2.9em; color: #b3b8b1; font-size: 14px; line-height: 1.55; }
+.firmware-console .firmware-software { padding-top: 14px; position: relative; }
+.firmware-console .firmware-software::before {
+  content: ''; position: absolute; inset: -37px 0 auto; height: 1px; background: #383d39;
+}
+.firmware-presets { display: inline-flex; border: 1px solid #62655d; }
+.firmware-presets span {
+  display: block; padding: 10px 18px; text-align: center;
+  font: 600 12px var(--mono); color: #d3d6cf;
+}
+.firmware-presets input:checked + span { color: #20221c; background: #d6d8ca; }
+.firmware-result {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 4px 12px;
+  margin-top: auto; border-top: 1px solid #3d413b; padding-top: 15px;
+}
+.firmware-result > span { color: #b4b9b0; font-size: 12px; }
+.firmware-result b { display: block; margin-bottom: 4px; color: #e1e3d9; font: 12px var(--mono); }
+.firmware-result strong { color: var(--accent); font: 700 clamp(38px, 3.4vw, 58px)/.96 var(--display); }
+.firmware-result strong small { font: 12px var(--mono); }
+.firmware-notes { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; padding-top: 15px; }
+.firmware-notes p, .firmware-notes a { font-size: 12px; line-height: 1.65; color: #b1b7af; }
+.firmware-notes div { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.firmware-notes a { text-underline-offset: 3px; text-decoration: underline; }
+.firmware-notes a:hover { color: var(--accent); }
+@media (max-width: 760px) {
+  .firmware-layout { grid-template-columns: minmax(0,1fr); }
+  .firmware-console { border-left: 0; border-top: 1px solid #474b47; padding: 25px 0 20px; }
+  .firmware-selector { margin-inline: 0; }
+  .firmware-figure figcaption { padding: 12px; }
+  .firmware-console .firmware-hardware p { min-height: 1.55em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .firmware-track i { transition: none; }
+}
